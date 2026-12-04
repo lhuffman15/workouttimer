@@ -64,12 +64,20 @@ h1 { font-family: var(--display); font-weight: 800; font-size: 1.5rem; margin: 0
 .phase { font: 700 .8rem var(--body); text-transform: uppercase; letter-spacing: .14em; color: var(--phase); transition: color .4s; }
 .count { font-family: var(--display); font-weight: 800; font-size: clamp(5rem, 28vw, 7.5rem); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
 .next { color: var(--muted); font-size: .85rem; text-align: center; min-height: 1.3em; margin-top: -8px; }
+.pose { font: 800 clamp(1.35rem, 6.5vw, 1.9rem)/1.1 var(--display); letter-spacing: -.01em; margin-top: 2px; }
+
+/* Splits stretch toggle */
+.routine { width: 100%; height: 52px; border-radius: 16px; border: 2px solid var(--line); background: var(--surface); color: var(--ink); font: 700 1.05rem var(--display); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.routine .state { font: 700 .75rem var(--body); text-transform: uppercase; letter-spacing: .1em; padding: 3px 8px; border-radius: 999px; background: var(--bg); color: var(--muted); }
+.routine[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.routine[aria-pressed="true"] .state { background: var(--phase); color: var(--on-accent); }
 
 /* Round tally */
 .tally { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px 12px 18px; }
 .tally-label { display: block; font: 700 .72rem var(--body); text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin-bottom: 2px; }
 .tally-round { font: 800 2.6rem/1 var(--display); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--phase); transition: color .4s; display: inline-block; }
 .tally-time { font: 700 1.5rem/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.tally-of { font: 700 1rem var(--display); color: var(--muted); font-variant-numeric: tabular-nums; }
 .reset { height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 700 .9rem var(--body); cursor: pointer; white-space: nowrap; }
 .reset.confirm { background: var(--move-soft); border-color: var(--move); }
 .bump { animation: bump .45s ease; }
@@ -112,7 +120,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
   .wrap {
     max-width: 1000px; display: grid; align-items: start;
     grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
-    grid-template-areas: "head head" "stage tally" "stage settings" "next controls";
+    grid-template-areas: "head head" "stage tally" "stage routine" "stage settings" "next controls";
     column-gap: 32px; row-gap: 10px;
   }
   header { grid-area: head; }
@@ -123,6 +131,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
   .tally-round { font-size: 2.1rem; }
   .tally-time { font-size: 1.25rem; }
   .reset { height: 42px; }
+  .routine { grid-area: routine; height: 44px; }
   .settings { grid-area: settings; padding: 12px 14px; gap: 12px; }
   .setting { gap: 8px; }
   .controls { grid-area: controls; position: static; padding: 0; background: none; }
@@ -139,6 +148,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
   h1 { font-size: 1.2rem; }
 }
 
+#confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 20; }
 .flash { animation: flash .5s ease; }
 @keyframes flash { from { transform: scale(1.06); } to { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .flash, .bump { animation: none; } body, .track, .prog { transition: none; } }
@@ -146,6 +156,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
 </head>
 <body>
 
+<canvas id="confetti" aria-hidden="true" hidden></canvas>
 <div class="wrap">
   <header>
     <h1>Stretch Cycle</h1>
@@ -159,6 +170,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
     </svg>
     <div class="center" aria-live="polite">
       <div class="phase" id="phase">Ready</div>
+      <div class="pose" id="pose" hidden></div>
       <div class="count" id="count">45</div>
     </div>
   </div>
@@ -168,7 +180,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
   <section class="tally" aria-label="Round counter">
     <div>
       <span class="tally-label">Round</span>
-      <span class="tally-round" id="roundNum">0</span>
+      <span class="tally-round" id="roundNum">0</span><span class="tally-of" id="roundOf" hidden> / 24</span>
     </div>
     <div>
       <span class="tally-label">Total time</span>
@@ -176,6 +188,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
     </div>
     <button class="reset" id="reset" type="button">Reset to 0</button>
   </section>
+
+  <button class="routine" id="splits" type="button" aria-pressed="false">Splits stretch <span class="state" id="splitsState">Off</span></button>
 
   <section class="settings" id="settings">
     <div class="setting">
@@ -205,7 +219,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
         <button class="chip" type="button" data-v="10">10</button>
       </div>
     </div>
-    <p class="hint">Changes apply at the next position, even mid-session. Short beeps count down the last 3 seconds; a higher tone means hold. Stop keeps your round count, and Reset sets it back to 0.</p>
+    <p class="hint">Changes apply at the next position, even mid-session. Short beeps count down the last 3 seconds; a higher tone means hold. Stop keeps your round count, and Reset sets it back to 0. Splits stretch names each position, Left A1 through Left C Back and then the right side, and stops after all 24.</p>
   </section>
 
   <div class="controls">
@@ -222,19 +236,23 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
   const holdIn = $("hold"), moveIn = $("move");
   const prog = $("prog"), countEl = $("count"), phaseEl = $("phase"), nextEl = $("next");
   const roundEl = $("roundNum"), timeEl = $("totalTime"), resetBtn = $("reset");
+  const poseEl = $("pose"), roundOfEl = $("roundOf"), splitsBtn = $("splits"), splitsState = $("splitsState");
   const goBtn = $("go"), stopBtn = $("stop"), soundBtn = $("sound");
   const C = 2 * Math.PI * 88;
   prog.style.strokeDasharray = C;
 
+  // Splits stretch: Left A1, A2, A3, A Back, B…, C…, then the same on the right. One hold each.
+  const SPLITS = ["Left", "Right"].flatMap(side => ["A", "B", "C"].flatMap(g =>
+    ["1", "2", "3", " Back"].map(s => `${side} ${g}${s}`)));
+  let splits = false;
+
   // Saved settings
-  try {
-    const s = JSON.parse(localStorage.getItem("stretchCycle") || "{}");
-    if (s.hold) holdIn.value = s.hold;
-    if (s.move) moveIn.value = s.move;
-    if (s.sound === false) setSound(false);
-  } catch (e) {}
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("stretchCycle") || "{}") || {}; } catch (e) {}
+  if (saved.hold) holdIn.value = saved.hold;
+  if (saved.move) moveIn.value = saved.move;
   function save() {
-    try { localStorage.setItem("stretchCycle", JSON.stringify({ hold: +holdIn.value, move: +moveIn.value, sound: soundOn })); } catch (e) {}
+    try { localStorage.setItem("stretchCycle", JSON.stringify({ hold: +holdIn.value, move: +moveIn.value, sound: soundOn, splits })); } catch (e) {}
   }
 
   const clamp = (inp) => {
@@ -266,6 +284,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
   // Sound
   let soundOn = true, actx = null;
   function setSound(on) { soundOn = on; soundBtn.setAttribute("aria-pressed", on); soundBtn.textContent = on ? "Sound on" : "Sound off"; }
+  if (saved.sound === false) setSound(false);
   soundBtn.addEventListener("click", () => { setSound(!soundOn); save(); unlockAudio(); if (soundOn) beep(587, 0.4); });
   let out = null;
   const soundAlert = $("soundAlert");
@@ -348,6 +367,22 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
     const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
     return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0");
   }
+  // The position name in the ring: the one you're holding, or the one you're moving into
+  function updatePose() {
+    poseEl.hidden = !splits;
+    roundOfEl.hidden = !splits;
+    if (!splits) return;
+    let i = state !== "idle" && phase === "hold" ? rounds - 1 : rounds;
+    poseEl.textContent = SPLITS[i] || (rounds >= SPLITS.length ? "All done" : SPLITS[0]);
+  }
+  function nextText() {
+    if (state === "idle") return "Tap Start when everyone's on the mat";
+    if (phase === "hold") {
+      if (!splits) return `Then ${moveSec()} sec to switch`;
+      return rounds < SPLITS.length ? `Then ${moveSec()} sec to switch · next: ${SPLITS[rounds]}` : "Last one!";
+    }
+    return splits ? `Next: ${SPLITS[rounds]} · ${holdSec()} sec` : `Next: round ${rounds + 1} · ${holdSec()} sec`;
+  }
   function showRounds(bump) {
     roundEl.textContent = rounds;
     timeEl.textContent = fmt(elapsed());
@@ -368,7 +403,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
     if (ph === "hold") { rounds++; showRounds(true); }
     document.body.classList.toggle("moving", ph === "move");
     phaseEl.textContent = ph === "hold" ? "Hold" : "Switch";
-    nextEl.textContent = ph === "hold" ? `Then ${moveSec()} sec to switch` : `Next: round ${rounds + 1} · ${holdSec()} sec`;
+    nextEl.textContent = nextText();
+    updatePose();
     countEl.classList.remove("flash"); void countEl.offsetWidth; countEl.classList.add("flash");
     if (ph === "hold") { beep(first ? 440 : 587, 0.45); vibrate(300); }
     else { beep(392, 0.35); vibrate([120, 80, 120]); }
@@ -378,6 +414,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
     if (state !== "running") return;
     let left = (endAt - performance.now()) / 1000;
     if (left <= 0) {
+      if (splits && phase === "hold" && rounds >= SPLITS.length) { finish(); return; }
       beginPhase(phase === "hold" ? "move" : "hold");
       left = phaseLen;
     }
@@ -396,6 +433,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
   function start() {
     unlockAudio();
     if (state === "idle") {
+      // A finished splits routine starts over at Left A1
+      if (splits && rounds >= SPLITS.length) { rounds = 0; timeBefore = 0; }
       runStart = performance.now();
       state = "running"; beginPhase("hold", true);
     } else if (state === "paused") {
@@ -428,8 +467,65 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
       : "Tap Start when everyone's on the mat";
     render(holdSec(), holdSec());
     showRounds(false);
+    updatePose();
     updateAlert();
   }
+  function finish() {
+    beep(440, 0.3); beep(587, 0.3, 0.32); beep(784, 0.6, 0.64); vibrate([200, 100, 200, 100, 400]);
+    stop();
+    phaseEl.textContent = "Done";
+    nextEl.textContent = "Splits done! Nice work.";
+    confetti();
+  }
+
+  // Confetti burst from both bottom corners
+  const cv = $("confetti");
+  function confetti() {
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ctx = cv.getContext("2d"), dpr = window.devicePixelRatio || 1;
+    const W = innerWidth, H = innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr; cv.hidden = false;
+    ctx.scale(dpr, dpr);
+    const css = getComputedStyle(document.body);
+    const colors = [css.getPropertyValue("--hold"), css.getPropertyValue("--move"), "#e86a8a", "#5aa9e6", "#b07ce8", "#f2d14b"].map(c => c.trim());
+    const bits = Array.from({ length: 160 }, (_, i) => {
+      const left = i % 2 === 0, a = (left ? -60 : -120) + (Math.random() - .5) * 50;
+      const sp = 9 + Math.random() * 9, r = a * Math.PI / 180;
+      return { x: left ? 0 : W, y: H, vx: Math.cos(r) * sp, vy: Math.sin(r) * sp * 1.3,
+        w: 6 + Math.random() * 6, h: 8 + Math.random() * 8, rot: Math.random() * 6, vr: (Math.random() - .5) * .4,
+        c: colors[i % colors.length] };
+    });
+    const t0 = performance.now();
+    (function frame(t) {
+      ctx.clearRect(0, 0, W, H);
+      bits.forEach(b => {
+        b.vy += .28; b.vx *= .99; b.vy *= .99;
+        b.x += b.vx; b.y += b.vy; b.rot += b.vr;
+        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot);
+        ctx.fillStyle = b.c; ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h * Math.abs(Math.cos(b.rot * 2)));
+        ctx.restore();
+      });
+      if (t - t0 < 4500) requestAnimationFrame(frame);
+      else { ctx.clearRect(0, 0, W, H); cv.hidden = true; }
+    })(t0);
+  }
+
+  function resetCount() {
+    timeBefore = 0; runStart = performance.now();
+    // Mid-hold, the hold you're in becomes round 1 (Left A1 in splits); otherwise the next hold will be
+    rounds = state !== "idle" && phase === "hold" ? 1 : 0;
+    nextEl.textContent = nextText();
+    showRounds(true);
+    updatePose();
+  }
+  function setSplits(on) {
+    splits = on;
+    splitsBtn.setAttribute("aria-pressed", on);
+    splitsState.textContent = on ? "On" : "Off";
+    updatePose();
+  }
+  splitsBtn.addEventListener("click", () => { setSplits(!splits); save(); resetCount(); });
+  setSplits(!!saved.splits);
 
   // Reset to 0: tap twice so a stray tap can't wipe the count
   let confirmTimer = null;
@@ -444,12 +540,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--phase); out
       return;
     }
     clearConfirm();
-    timeBefore = 0; runStart = performance.now();
-    // Mid-hold, the hold you're in becomes round 1; otherwise the next hold will be
-    rounds = state !== "idle" && phase === "hold" ? 1 : 0;
-    if (state !== "idle" && phase === "move") nextEl.textContent = `Next: round 1 · ${holdSec()} sec`;
-    if (state === "idle") nextEl.textContent = "Tap Start when everyone's on the mat";
-    showRounds(true);
+    resetCount();
   });
 
   goBtn.addEventListener("click", () => state === "running" ? pause() : start());
